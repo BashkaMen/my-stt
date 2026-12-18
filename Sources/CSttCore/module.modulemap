@@ -1,0 +1,5 @@
+module CSttCore [system] {
+    header "stt_core.h"
+    link "stt_core"
+    export *
+}
