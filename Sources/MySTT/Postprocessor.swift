@@ -35,12 +35,13 @@ enum Postprocessor {
     }
 
     private static func request(_ text: String, prompt: String, model: String, key: String) throws -> URLRequest {
-        var request = URLRequest(url: URL(string: "https://openrouter.ai/api/v1/chat/completions")!, timeoutInterval: 15)
+        var request = URLRequest(url: URL(string: "https://openrouter.ai/api/v1/chat/completions")!, timeoutInterval: 60)
         request.httpMethod = "POST"
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: [
             "model": model,
+            "max_tokens": 16384,
             "messages": [
                 ["role": "system", "content": prompt],
                 ["role": "user", "content": text],

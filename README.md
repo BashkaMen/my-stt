@@ -57,6 +57,6 @@ The menu bar icon shows the state: a red pill while recording, a blue pill while
 
 - `languages` — language hint passed to the recognizer.
 - `replacements` — whole-word, case-insensitive replacements applied to the transcript, longest key first. Useful for technical terms the model mishears.
-- `postprocess` — sends the transcript to OpenRouter with `prompt` as the system message and pastes the `text` field of a JSON-schema response. Skipped when `apiKey` or `prompt` is empty. Any failure or a 15-second timeout falls back to the raw transcript.
+- `postprocess` — sends the transcript to OpenRouter with `prompt` as the system message and pastes the `text` field of a JSON-schema response. Skipped when `apiKey` or `prompt` is empty. Any failure or a 60-second timeout falls back to the raw transcript.
 
 Never commit a real `apiKey`: `Resources/config.json` is only a template.

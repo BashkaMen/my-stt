@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let worker = DispatchQueue(label: "mystt.transcribe", qos: .userInitiated)
     private var engine: Engine?
     private var spin: Timer?
+    private var lastTranscript: String?
     private var state = State.loading {
         didSet { render() }
     }
@@ -48,6 +49,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(submenu("Microphone", microphoneItems()))
         menu.addItem(submenu("Hotkey", hotkeyItems()))
         menu.addItem(postprocessItem())
+        menu.addItem(.separator())
+        menu.addItem(copyLastItem())
         menu.addItem(.separator())
         menu.addItem(withTitle: "Sound Volume", action: nil, keyEquivalent: "")
         menu.addItem(volumeItem())
@@ -157,6 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     Task { @MainActor in
                         let text = await self.postprocess(text, with: config.postprocess)
                         if !text.isEmpty {
+                            self.lastTranscript = text
                             Paster.paste(text)
                         }
                         self.state = .idle
@@ -210,6 +214,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return menuItem
     }
 
+    private func copyLastItem() -> NSMenuItem {
+        let menuItem = item("Copy Last Transcript", #selector(copyLastTranscript))
+        if lastTranscript == nil {
+            menuItem.action = nil
+        }
+        return menuItem
+    }
+
     private func microphoneItems() -> [NSMenuItem] {
         let selected = UserDefaults.standard.string(forKey: "microphone")
         let devices: [(title: String, uid: String?)] = [("System Default", nil)] + Microphone.all().map { ($0.name, $0.uid) }
@@ -233,6 +245,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func changeVolume(_ sender: NSSlider) {
         UserDefaults.standard.set(sender.floatValue, forKey: "soundVolume")
         play("marimba_start")
+    }
+
+    @objc private func copyLastTranscript() {
+        guard let lastTranscript else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(lastTranscript, forType: .string)
     }
 
     @objc private func togglePostprocess() {
