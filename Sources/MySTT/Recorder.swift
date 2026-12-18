@@ -62,6 +62,26 @@ final class Recorder {
     }
 }
 
+enum Recording {
+    static func save(_ samples: [Float], transcript: String, final: String, in folder: URL) {
+        guard !samples.isEmpty else { return }
+        let name = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false)!
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)), let channel = buffer.floatChannelData?[0] else { return }
+            buffer.frameLength = buffer.frameCapacity
+            samples.withUnsafeBufferPointer { channel.update(from: $0.baseAddress!, count: samples.count) }
+            let settings: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1, AVLinearPCMBitDepthKey: 16]
+            let file = try AVAudioFile(forWriting: folder.appendingPathComponent("\(name).wav"), settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+            try file.write(from: buffer)
+            try JSONEncoder().encode(["transcript": transcript, "final": final]).write(to: folder.appendingPathComponent("\(name).json"))
+        } catch {
+            Log.write("Recording not saved: \(error)")
+        }
+    }
+}
+
 struct Microphone {
     let id: AudioDeviceID
     let uid: String

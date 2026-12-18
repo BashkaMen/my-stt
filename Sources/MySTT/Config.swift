@@ -5,18 +5,20 @@ struct Config: Decodable {
         var apiKey: String?
         var model: String?
         var prompt: String?
+        var judgeModel: String?
     }
 
     var languages: String?
     var replacements: [String: String]?
     var postprocess: Postprocess?
+    var saveRecordings: Bool?
 
     static func load(from url: URL) -> Config {
         guard let data = try? Data(contentsOf: url) else { return Config() }
         do {
             return try JSONDecoder().decode(Config.self, from: data)
         } catch {
-            NSLog("Config ignored: %@", "\(error)")
+            Log.write("Config ignored: \(error)")
             return Config()
         }
     }

@@ -36,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hotkey.onRelease = { [weak self] in self?.finishRecording() }
         hotkey.onCancel = { [weak self] in self?.cancelRecording() }
         hotkey.start()
+        Log.removeOld()
         loadEngine()
     }
 
@@ -104,32 +105,59 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func pill(_ symbol: String, _ color: NSColor, angle: CGFloat = 0) -> NSImage? {
         let config = NSImage.SymbolConfiguration(pointSize: 12, weight: .semibold).applying(.init(paletteColors: [.white]))
         guard let glyph = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config) else { return nil }
-        let image = NSImage(size: NSSize(width: 30, height: 18), flipped: false) { rect in
-            color.setFill()
-            NSBezierPath(roundedRect: rect, xRadius: 9, yRadius: 9).fill()
+        return pill(color) { rect in
             let transform = NSAffineTransform()
             transform.translateX(by: rect.midX, yBy: rect.midY)
             transform.rotate(byDegrees: angle)
             transform.concat()
             glyph.draw(in: NSRect(x: -glyph.size.width / 2, y: -glyph.size.height / 2, width: glyph.size.width, height: glyph.size.height))
+        }
+    }
+
+    private func pill(_ color: NSColor, content: @escaping (NSRect) -> Void) -> NSImage {
+        let image = NSImage(size: NSSize(width: 30, height: 18), flipped: false) { rect in
+            color.setFill()
+            NSBezierPath(roundedRect: rect, xRadius: 9, yRadius: 9).fill()
+            content(rect)
             return true
         }
         image.accessibilityDescription = statusText
         return image
     }
 
+    private func showScore(_ score: Int) {
+        guard case .idle = state, let button = statusItem.button else { return }
+        let color: NSColor = switch score {
+        case 80...: .systemGreen
+        case 50...: .systemOrange
+        default: .systemRed
+        }
+        let label = NSAttributedString(string: "\(score)", attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .bold), .foregroundColor: NSColor.white])
+        button.image = pill(color) { rect in
+            let size = label.size()
+            label.draw(at: NSPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2))
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, case .idle = state else { return }
+            render()
+        }
+    }
+
     private func loadEngine() {
         let models = dataFolder.appendingPathComponent("models")
         worker.async {
+            let started = Date()
             let result = Result {
                 try Engine(asr: models.appendingPathComponent("en-ru-uk.tzf"), vad: models.appendingPathComponent("silero_vad.onnx"))
             }
             DispatchQueue.main.async {
                 switch result {
                 case .success(let engine):
+                    Log.write("Model loaded in \(Log.milliseconds(since: started)) ms")
                     self.engine = engine
                     self.state = .idle
                 case .failure(let error):
+                    Log.write("Model failed to load: \(error)")
                     self.state = .failed("\(error)")
                 }
             }
@@ -143,7 +171,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             play("marimba_start")
             state = .recording
         } catch {
-            NSLog("Recording failed to start: %@", "\(error)")
+            Log.write("Recording failed to start: \(error)")
         }
     }
 
@@ -155,15 +183,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.play("marimba_stop")
             self.worker.async {
                 let config = Config.load(from: self.dataFolder.appendingPathComponent("config.json"))
-                let text = config.apply(to: engine.transcribe(samples, languages: config.languages ?? "ru"))
+                let started = Date()
+                let raw = engine.transcribe(samples, languages: config.languages ?? "ru")
+                Log.write(String(format: "Transcribed %.1f s of audio in %d ms: %@", Double(samples.count) / 16_000, Log.milliseconds(since: started), raw))
+                let text = config.apply(to: raw)
+                if text != raw {
+                    Log.write("After replacements: \(text)")
+                }
                 DispatchQueue.main.async {
                     Task { @MainActor in
-                        let text = await self.postprocess(text, with: config.postprocess)
-                        if !text.isEmpty {
-                            self.lastTranscript = text
-                            Paster.paste(text)
+                        let final = await self.postprocess(text, with: config.postprocess)
+                        if !final.isEmpty {
+                            self.lastTranscript = final
+                            Paster.paste(final)
+                        }
+                        if config.saveRecordings == true {
+                            Recording.save(samples, transcript: text, final: final, in: self.dataFolder.appendingPathComponent("recordings"))
                         }
                         self.state = .idle
+                        if final != text, let score = await Postprocessor.score(text, edited: final, with: config.postprocess) {
+                            self.showScore(score)
+                        }
                     }
                 }
             }
@@ -171,13 +211,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func postprocess(_ text: String, with settings: Config.Postprocess?) async -> String {
-        guard postprocessEnabled else { return text }
+        guard postprocessEnabled else {
+            Log.write("Postprocess off in menu")
+            return text
+        }
         state = .postprocessing
         return await Postprocessor.process(text, with: settings) ?? text
     }
 
     private func cancelRecording() {
         guard case .recording = state else { return }
+        Log.write("Recording cancelled")
         _ = recorder.stop()
         play("marimba_stop")
         state = .idle
