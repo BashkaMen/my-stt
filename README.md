@@ -57,7 +57,7 @@ The menu bar icon shows the state: a red pill while recording, a blue pill while
 
 - `languages` — language hint passed to the recognizer.
 - `replacements` — whole-word, case-insensitive replacements applied to the transcript, longest key first. Useful for technical terms the model mishears.
-- `postprocess.judgeModel` — optional. After a postprocessed dictation, asks this OpenRouter Decisions API model (for example `~typesafe/jev-latest`) how likely the edit kept the meaning of the transcript, as a score from 0 to 100, and shows the score in the menu bar for a second (green 80+, orange 50+, red below).
+- `postprocess.judgeModel` — optional. After a postprocessed dictation, asks this OpenRouter Decisions API model (for example `~typesafe/jev-latest`) how likely the edit kept the meaning of the transcript, as a score from 0 to 100, and shows the score in the menu bar for three seconds (green 80+, orange 50+, red below).
 - `saveRecordings` — when `true`, every dictation is kept in `recordings/` in the data folder as a 16 kHz WAV plus a JSON with the local transcript and the pasted text.
 - `postprocess` — sends the transcript to OpenRouter with `prompt` as the system message and pastes the `text` field of a JSON-schema response. Skipped when `apiKey` or `prompt` is empty. Any failure or a 60-second timeout falls back to the raw transcript.
 

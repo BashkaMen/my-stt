@@ -20,6 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let worker = DispatchQueue(label: "mystt.transcribe", qos: .userInitiated)
     private var engine: Engine?
     private var spin: Timer?
+    private var hideScore: DispatchWorkItem?
     private var lastTranscript: String?
     private var state = State.loading {
         didSet { render() }
@@ -75,6 +76,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let button = statusItem.button else { return }
         spin?.invalidate()
         spin = nil
+        hideScore?.cancel()
+        hideScore = nil
         button.toolTip = statusText
         button.contentTintColor = nil
         switch state {
@@ -137,10 +140,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let size = label.size()
             label.draw(at: NSPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2))
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-            guard let self, case .idle = state else { return }
-            render()
-        }
+        hideScore?.cancel()
+        let hide = DispatchWorkItem { [weak self] in self?.render() }
+        hideScore = hide
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: hide)
     }
 
     private func loadEngine() {
