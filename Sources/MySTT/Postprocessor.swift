@@ -25,6 +25,19 @@ enum Postprocessor {
         let answers: [String: Answer]
     }
 
+    private struct Billed: Decodable {
+        struct Usage: Decodable {
+            struct PromptDetails: Decodable {
+                let cached_tokens: Int?
+            }
+
+            let cost: Double?
+            let prompt_tokens_details: PromptDetails?
+        }
+
+        let usage: Usage?
+    }
+
     private static let replySchema: [String: Any] = [
         "type": "object",
         "properties": [
@@ -48,7 +61,7 @@ enum Postprocessor {
             "model": model,
             "max_tokens": 16384,
             "messages": [
-                ["role": "system", "content": prompt],
+                ["role": "system", "content": [["type": "text", "text": prompt, "cache_control": ["type": "ephemeral"]] as [String: Any]]],
                 ["role": "user", "content": text],
             ],
             "response_format": [
@@ -104,6 +117,10 @@ enum Postprocessor {
         guard let status = (response as? HTTPURLResponse)?.statusCode, status == 200 else {
             Log.write("OpenRouter \(path) rejected the request: \(String(decoding: data, as: UTF8.self))")
             return nil
+        }
+        if let usage = try? JSONDecoder().decode(Billed.self, from: data).usage, let cost = usage.cost {
+            Log.write(String(format: "OpenRouter %@ cost $%.6f, %d prompt tokens from cache", path, cost, usage.prompt_tokens_details?.cached_tokens ?? 0))
+            await Spending.add(cost)
         }
         return data
     }

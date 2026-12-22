@@ -22,12 +22,12 @@ enum Log {
         }
     }
 
-    static func removeOld() {
+    static func removeOld(in folders: [URL]) {
         let now = Date()
-        let keep = [now, Calendar.current.date(byAdding: .day, value: -1, to: now) ?? now].map { file(for: $0).lastPathComponent }
+        let oldest = dayFormatter.string(from: Calendar.current.date(byAdding: .day, value: -30, to: now) ?? now)
         queue.async {
-            let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-            for file in files where !keep.contains(file.lastPathComponent) {
+            let files = folders.flatMap { (try? FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil)) ?? [] }
+            for file in files where file.lastPathComponent < oldest {
                 try? FileManager.default.removeItem(at: file)
             }
         }

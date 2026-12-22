@@ -37,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hotkey.onRelease = { [weak self] in self?.finishRecording() }
         hotkey.onCancel = { [weak self] in self?.cancelRecording() }
         hotkey.start()
-        Log.removeOld()
+        Log.removeOld(in: ["logs", "recordings"].map { dataFolder.appendingPathComponent($0) })
         loadEngine()
     }
 
@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(submenu("Microphone", microphoneItems()))
         menu.addItem(submenu("Hotkey", hotkeyItems()))
         menu.addItem(postprocessItem())
+        menu.addItem(spendingItem())
         menu.addItem(.separator())
         menu.addItem(copyLastItem())
         menu.addItem(.separator())
@@ -259,6 +260,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menuItem = item("Postprocess with LLM", #selector(togglePostprocess))
         menuItem.state = postprocessEnabled ? .on : .off
         return menuItem
+    }
+
+    @MainActor private func spendingItem() -> NSMenuItem {
+        let week = Spending.week
+        let days = week.map { ($0.day.formatted(.dateTime.weekday().day().month()), $0.cost) }
+        let total = ("Last 7 Days", week.map(\.cost).reduce(0, +))
+        let items = (days + [total]).map { title, cost in
+            NSMenuItem(title: String(format: "%@: $%.3f", title, cost), action: nil, keyEquivalent: "")
+        }
+        return submenu(String(format: "Spent Today: $%.3f", week[0].cost), items)
     }
 
     private func copyLastItem() -> NSMenuItem {
