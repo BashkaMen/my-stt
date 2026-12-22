@@ -20,7 +20,7 @@ final class Recorder {
         }
         let status = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device, UInt32(MemoryLayout<AudioDeviceID>.size))
         guard status == noErr else { throw RecorderError.deviceSwitch(status) }
-        let format = input.outputFormat(forBus: 0)
+        let format = input.inputFormat(forBus: 0)
         guard format.sampleRate > 0, let converter = AVAudioConverter(from: format, to: target) else { throw RecorderError.unsupportedFormat }
         converter.downmix = true
         lock.withLock { samples.removeAll(keepingCapacity: true) }
