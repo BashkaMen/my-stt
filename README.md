@@ -34,6 +34,7 @@ Models and the config live in `~/Library/Application Support/MySTT` (menu → Op
 - Hold the hotkey (Right ⌘ by default) to record, release to transcribe and paste.
 - Pressing another key while holding cancels the recording.
 - The menu selects the microphone, the hotkey, the sound volume and toggles LLM postprocessing.
+- Mute Sound While Recording in the menu mutes the default output device until you release the hotkey. Devices without a system mute, such as most DisplayPort monitors, are left as they are.
 
 The menu bar icon shows the state: a red pill while recording, a blue pill while transcribing, a blue pill with rotating arrows while the LLM is working.
 

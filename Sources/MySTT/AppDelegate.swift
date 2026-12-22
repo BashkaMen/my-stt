@@ -41,6 +41,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         loadEngine()
     }
 
+    func applicationWillTerminate(_ notification: Notification) {
+        Speaker.unmute()
+    }
+
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         menu.addItem(withTitle: statusText, action: nil, keyEquivalent: "")
@@ -57,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(withTitle: "Sound Volume", action: nil, keyEquivalent: "")
         menu.addItem(volumeItem())
+        menu.addItem(muteItem())
         menu.addItem(.separator())
         menu.addItem(item("Open Data Folder", #selector(openDataFolder)))
         menu.addItem(item("Quit", #selector(NSApplication.terminate(_:)), target: NSApp, key: "q"))
@@ -174,6 +179,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             try recorder.start(deviceUID: UserDefaults.standard.string(forKey: "microphone"))
             play("marimba_start")
             state = .recording
+            muteAfterStartSound()
         } catch {
             Log.write("Recording failed to start: \(error)")
         }
@@ -184,6 +190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         state = .processing
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
             let samples = self.recorder.stop()
+            Speaker.unmute()
             self.play("marimba_stop")
             self.worker.async {
                 let config = Config.load(from: self.dataFolder.appendingPathComponent("config.json"))
@@ -227,12 +234,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard case .recording = state else { return }
         Log.write("Recording cancelled")
         _ = recorder.stop()
+        Speaker.unmute()
         play("marimba_stop")
         state = .idle
     }
 
     private var postprocessEnabled: Bool {
         UserDefaults.standard.object(forKey: "postprocess") as? Bool ?? true
+    }
+
+    private var muteEnabled: Bool {
+        UserDefaults.standard.bool(forKey: "muteWhileRecording")
     }
 
     private var soundVolume: Float {
@@ -243,6 +255,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let sound = NSSound(named: sound)
         sound?.volume = soundVolume
         sound?.play()
+    }
+
+    private func muteAfterStartSound() {
+        guard muteEnabled else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            guard case .recording = self.state else { return }
+            Speaker.mute()
+        }
+    }
+
+    private func muteItem() -> NSMenuItem {
+        let menuItem = item("Mute Sound While Recording", #selector(toggleMute))
+        menuItem.state = muteEnabled ? .on : .off
+        return menuItem
     }
 
     private func volumeItem() -> NSMenuItem {
@@ -313,6 +339,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func togglePostprocess() {
         UserDefaults.standard.set(!postprocessEnabled, forKey: "postprocess")
+    }
+
+    @objc private func toggleMute() {
+        UserDefaults.standard.set(!muteEnabled, forKey: "muteWhileRecording")
     }
 
     @objc private func selectMicrophone(_ sender: NSMenuItem) {
