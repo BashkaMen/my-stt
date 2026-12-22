@@ -48,6 +48,7 @@ final class Hotkey {
 
     func start() {
         let mask: NSEvent.EventTypeMask = [.flagsChanged, .keyDown]
+        monitors.forEach(NSEvent.removeMonitor)
         monitors = [
             NSEvent.addGlobalMonitorForEvents(matching: mask) { [weak self] event in self?.handle(event) },
             NSEvent.addLocalMonitorForEvents(matching: mask) { [weak self] event in

@@ -1,6 +1,4 @@
 import AppKit
-import AVFoundation
-import ApplicationServices
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private enum State {
@@ -17,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let menu = NSMenu()
     private let recorder = Recorder()
     private let hotkey = Hotkey()
+    private let permissions = Permissions()
     private let worker = DispatchQueue(label: "mystt.transcribe", qos: .userInitiated)
     private var engine: Engine?
     private var spin: Timer?
@@ -30,13 +29,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         statusItem.menu = menu
         render()
-        AVCaptureDevice.requestAccess(for: .audio) { _ in }
-        AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
         hotkey.key = UserDefaults.standard.string(forKey: "hotkey").flatMap(HotkeyKey.init(rawValue:)) ?? .rightCommand
         hotkey.onPress = { [weak self] in self?.startRecording() }
         hotkey.onRelease = { [weak self] in self?.finishRecording() }
         hotkey.onCancel = { [weak self] in self?.cancelRecording() }
         hotkey.start()
+        permissions.onChange = { [weak self] in self?.hotkey.start() }
+        permissions.check()
         Log.removeOld(in: ["logs", "recordings"].map { dataFolder.appendingPathComponent($0) })
         createDataFolder()
         loadEngine()
@@ -49,8 +48,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         menu.addItem(withTitle: statusText, action: nil, keyEquivalent: "")
-        if !AXIsProcessTrusted() {
-            menu.addItem(item("Grant Accessibility Access…", #selector(openAccessibilitySettings)))
+        if !permissions.missing.isEmpty {
+            menu.addItem(item("Grant Permissions…", #selector(showPermissions)))
         }
         menu.addItem(.separator())
         menu.addItem(submenu("Microphone", microphoneItems()))
@@ -373,9 +372,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.open(dataFolder)
     }
 
-    @objc private func openAccessibilitySettings() {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") else { return }
-        NSWorkspace.shared.open(url)
+    @objc private func showPermissions() {
+        permissions.show()
     }
 
     private func item(_ title: String, _ action: Selector, target: AnyObject? = nil, key: String = "") -> NSMenuItem {
