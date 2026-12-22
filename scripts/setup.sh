@@ -4,7 +4,7 @@ set -euo pipefail
 TINYASR_SHA=bcf0eb100590d737f07952736d9391fa18d88c49
 RAW=https://raw.githubusercontent.com/dkaraush/tinyasr/$TINYASR_SHA
 ROOT=${0:A:h:h}
-DATA="$HOME/Library/Application Support/MySTT"
+MODELS=$ROOT/vendor/models
 
 fetch() {
   [[ -f $2 ]] && return
@@ -20,10 +20,7 @@ done
 echo $TINYASR_SHA > $VENDOR/REVISION
 
 for m in en-ru-uk.tzf silero_vad.onnx; do
-  [[ -f $DATA/models/$m ]] && continue
-  fetch models/$m.gz "$DATA/models/$m.gz"
-  gunzip "$DATA/models/$m.gz"
+  [[ -f $MODELS/$m ]] && continue
+  fetch models/$m.gz $MODELS/$m.gz
+  gunzip $MODELS/$m.gz
 done
-
-[[ -f $DATA/config.json ]] || cp $ROOT/Resources/config.json "$DATA/config.json"
-echo "Data folder: $DATA"

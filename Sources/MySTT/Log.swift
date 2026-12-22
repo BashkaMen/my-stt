@@ -2,7 +2,7 @@ import Foundation
 
 enum Log {
     private static let queue = DispatchQueue(label: "mystt.log")
-    private static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("MySTT/logs")
+    private static let folder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".my-stt/logs")
     private static let timeFormatter = formatter("HH:mm:ss.SSS")
     private static let dayFormatter = formatter("yyyy-MM-dd")
 

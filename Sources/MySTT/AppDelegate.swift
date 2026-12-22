@@ -12,7 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case failed(String)
     }
 
-    private let dataFolder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("MySTT")
+    private let dataFolder = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".my-stt")
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let menu = NSMenu()
     private let recorder = Recorder()
@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hotkey.onCancel = { [weak self] in self?.cancelRecording() }
         hotkey.start()
         Log.removeOld(in: ["logs", "recordings"].map { dataFolder.appendingPathComponent($0) })
+        createDataFolder()
         loadEngine()
     }
 
@@ -152,8 +153,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 3, execute: hide)
     }
 
+    private func createDataFolder() {
+        let config = dataFolder.appendingPathComponent("config.json")
+        do {
+            try FileManager.default.createDirectory(at: dataFolder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            guard !FileManager.default.fileExists(atPath: config.path), let template = Bundle.main.url(forResource: "config", withExtension: "json") else { return }
+            try FileManager.default.copyItem(at: template, to: config)
+        } catch {
+            Log.write("Data folder not prepared: \(error)")
+        }
+    }
+
     private func loadEngine() {
-        let models = dataFolder.appendingPathComponent("models")
+        let models = Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/models")
         worker.async {
             let started = Date()
             let result = Result {
@@ -195,7 +207,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.worker.async {
                 let config = Config.load(from: self.dataFolder.appendingPathComponent("config.json"))
                 let started = Date()
-                let raw = engine.transcribe(samples, languages: config.languages ?? "ru")
+                let raw = engine.transcribe(samples, languages: config.languages ?? "")
                 Log.write(String(format: "Transcribed %.1f s of audio in %d ms: %@", Double(samples.count) / 16_000, Log.milliseconds(since: started), raw))
                 let text = config.apply(to: raw)
                 if text != raw {

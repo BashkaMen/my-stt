@@ -1,5 +1,5 @@
 [build]
-rustflags = ["-C", "target-cpu=native"]
+rustflags = ["-C", "target-cpu=apple-m1"]
 
 [env]
 MACOSX_DEPLOYMENT_TARGET = "14.0"
