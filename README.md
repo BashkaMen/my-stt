@@ -69,9 +69,9 @@ brew install --cask bashkamen/tap/mystt
 
 MySTT is not notarized by Apple, so macOS blocks the first launch. You allow it once:
 
-1. Open MySTT and close the warning.
+1. Open MySTT and click **Done** in the warning, not **Move to Trash**.
 2. Go to **System Settings → Privacy & Security** and click **Open Anyway** next to MySTT.
-3. Allow **Microphone** and **Accessibility** when macOS asks. Accessibility is needed to see the hotkey and paste the text.
+3. MySTT shows which permissions are missing. Click **Allow…** next to **Microphone** and **Accessibility**, and it opens the right place. Accessibility is needed to see the hotkey and paste the text.
 
 These choices carry over when you run `brew upgrade`.
 
@@ -139,10 +139,12 @@ git clone https://github.com/BashkaMen/my-stt.git
 cd my-stt
 ./scripts/make-cert.sh   # self-signed "MySTT Dev" certificate, once
 ./scripts/setup.sh       # tinyasr sources and models, about 35 MB
-./scripts/build.sh       # installs /Applications/MySTT.app
+./scripts/build.sh       # installs /Applications/MySTT Dev.app
 ```
 
 The certificate keeps the Microphone and Accessibility permissions between rebuilds.
+
+**MySTT Dev** runs next to the Homebrew version. It has its own permissions and menu settings, and shares `~/.my-stt`. Pick a different hotkey for it in the menu, otherwise both apps record at once.
 
 | Path | Contents |
 | --- | --- |
