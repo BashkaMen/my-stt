@@ -85,6 +85,8 @@ These choices carry over when you run `brew upgrade`.
 
 The menu bar icon opens the settings: microphone, hotkey (Right ⌘, Right ⌥ or Fn), sound volume and **Postprocess with LLM**, which turns Bob on and off. **Copy Last Transcript** brings back the latest text.
 
+**Launch at Login** starts MySTT together with your Mac. It is off by default.
+
 **Mute Sound While Recording** silences your Mac while you hold the hotkey, so music does not get into the dictation. Devices without a system mute, such as most DisplayPort monitors, are left as they are.
 
 ## Configuration

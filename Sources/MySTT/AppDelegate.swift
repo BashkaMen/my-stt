@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private enum State {
@@ -63,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(volumeItem())
         menu.addItem(muteItem())
         menu.addItem(.separator())
+        menu.addItem(launchAtLoginItem())
         menu.addItem(item("Open Data Folder", #selector(openDataFolder)))
         menu.addItem(item("Quit", #selector(NSApplication.terminate(_:)), target: NSApp, key: "q"))
     }
@@ -282,6 +284,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return menuItem
     }
 
+    private func launchAtLoginItem() -> NSMenuItem {
+        let menuItem = item("Launch at Login", #selector(toggleLaunchAtLogin))
+        menuItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        return menuItem
+    }
+
     private func volumeItem() -> NSMenuItem {
         let slider = NSSlider(value: Double(soundVolume), minValue: 0, maxValue: 1, target: self, action: #selector(changeVolume(_:)))
         slider.isContinuous = false
@@ -354,6 +362,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleMute() {
         UserDefaults.standard.set(!muteEnabled, forKey: "muteWhileRecording")
+    }
+
+    @objc private func toggleLaunchAtLogin() {
+        let service = SMAppService.mainApp
+        do {
+            if service.status == .enabled {
+                try service.unregister()
+            } else {
+                try service.register()
+            }
+        } catch {
+            Log.write("Launch at login not changed: \(error)")
+        }
+        if service.status == .requiresApproval {
+            SMAppService.openSystemSettingsLoginItems()
+        }
     }
 
     @objc private func selectMicrophone(_ sender: NSMenuItem) {
