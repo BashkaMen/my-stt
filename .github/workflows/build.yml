@@ -1,0 +1,108 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**.md']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    if: github.event_name == 'pull_request'
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/cache@v6
+        with:
+          path: vendor
+          key: vendor-${{ hashFiles('scripts/setup.sh') }}
+
+      - name: Fetch tinyasr and models
+        run: ./scripts/setup.sh
+
+      - name: Build
+        env:
+          SIGN_IDENTITY: "-"
+        run: |
+          ./scripts/build.sh "$PWD/.build/dist/MySTT.app"
+          codesign --verify --strict .build/dist/MySTT.app
+
+  release:
+    if: github.event_name == 'push'
+    runs-on: macos-26
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Pick the next version
+        run: |
+          MINIMUM=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
+          RELEASED=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
+          LATEST=$(sed 's/^v//' <<< "${RELEASED:-v0.0.0}" | sort -V | tail -1)
+          NEXT=${LATEST%.*}.$((${LATEST##*.} + 1))
+          VERSION=$(printf '%s\n' "$MINIMUM" "$NEXT" | sort -V | tail -1)
+          plutil -replace CFBundleShortVersionString -string "$VERSION" Resources/Info.plist
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "MySTT $VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/checkout@v7
+        with:
+          repository: BashkaMen/homebrew-tap
+          ssh-key: ${{ secrets.TAP_DEPLOY_KEY }}
+          path: .build/homebrew-tap
+
+      - uses: actions/cache@v6
+        with:
+          path: vendor
+          key: vendor-${{ hashFiles('scripts/setup.sh') }}
+
+      - name: Fetch tinyasr and models
+        run: ./scripts/setup.sh
+
+      - name: Import the signing certificate
+        env:
+          SIGNING_CERT: ${{ secrets.SIGNING_CERT }}
+        run: |
+          KEYCHAIN=$RUNNER_TEMP/signing.keychain-db
+          PASSWORD=$(uuidgen)
+          security create-keychain -p "$PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings "$KEYCHAIN"
+          security unlock-keychain -p "$PASSWORD" "$KEYCHAIN"
+          base64 -d <<< "$SIGNING_CERT" > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P mystt -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/cert.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+
+      - name: Build
+        env:
+          SIGN_IDENTITY: MySTT Release
+        run: |
+          ./scripts/build.sh "$PWD/.build/dist/MySTT.app"
+          codesign --verify --strict .build/dist/MySTT.app
+
+      - name: Publish the release and the cask
+        run: |
+          ZIP=$PWD/.build/dist/MySTT-$VERSION.zip
+          ditto -c -k --keepParent .build/dist/MySTT.app "$ZIP"
+          SHA=$(shasum -a 256 "$ZIP" | cut -d' ' -f1)
+          gh release create "v$VERSION" "$ZIP" --target "$GITHUB_SHA" --title "MySTT $VERSION" --generate-notes
+          cd .build/homebrew-tap
+          sed -i '' -e "s/^  version .*/  version \"$VERSION\"/" -e "s/^  sha256 .*/  sha256 \"$SHA\"/" Casks/mystt.rb
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "mystt $VERSION"
+          git push
